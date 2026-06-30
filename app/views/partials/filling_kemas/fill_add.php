@@ -1,0 +1,348 @@
+<?php
+$comp_model = new SharedController;
+$page_element_id = "add-page-" . random_str();
+$current_page = $this->set_current_page_link();
+$csrf_token = Csrf::$token;
+$show_header = $this->show_header;
+$view_title = $this->view_title;
+$redirect_to = $this->redirect_to;
+?>
+<section class="page" id="<?php echo $page_element_id; ?>" data-page-type="add"  data-display-type="" data-page-url="<?php print_link($current_page); ?>">
+    <?php
+    if( $show_header == true ){
+    ?>
+    <div  class="bg-light p-3 mb-3">
+        <div class="container">
+            <div class="row ">
+                <div class="col ">
+                    <h4 class="record-title">Add New Filling Kemas</h4>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php
+    }
+    ?>
+    <div  class="">
+        <div class="container">
+            <div class="row ">
+                <div class="col-md-7 comp-grid">
+                    <?php $this :: display_page_errors(); ?>
+                    <div  class="bg-light p-3 animated fadeIn page-content">
+                        <form id="filling_kemas-fill_add-form" role="form" novalidate enctype="multipart/form-data" class="form page-form form-horizontal needs-validation" action="<?php print_link("filling_kemas/fill_add?csrf_token=$csrf_token") ?>" method="post">
+                            <div>
+                                <div class="form-group ">
+                                    <div class="row">
+                                        <div class="col-sm-4">
+                                            <label class="control-label" for="operator_filling">Operator Filling <span class="text-danger">*</span></label>
+                                        </div>
+                                        <div class="col-sm-8">
+                                            <div class="">
+                                                <input id="ctrl-operator_filling"  value="<?php  echo $this->set_field_value('operator_filling',""); ?>" type="text" placeholder="Enter Operator Filling"  required="" name="operator_filling"  class="form-control " />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="form-group ">
+                                        <div class="row">
+                                            <div class="col-sm-4">
+                                                <label class="control-label" for="shift">Shift <span class="text-danger">*</span></label>
+                                            </div>
+                                            <div class="col-sm-8">
+                                                <div class="">
+                                                    <input id="ctrl-shift"  value="<?php  echo $this->set_field_value('shift',""); ?>" type="number" placeholder="Enter Shift" step="1"  required="" name="shift"  class="form-control " />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="form-group ">
+                                            <div class="row">
+                                                <div class="col-sm-4">
+                                                    <label class="control-label" for="line">Line <span class="text-danger">*</span></label>
+                                                </div>
+                                                <div class="col-sm-8">
+                                                    <div class="">
+                                                        <input id="ctrl-line"  value="<?php  echo $this->set_field_value('line',""); ?>" type="number" placeholder="Enter Line" step="1"  required="" name="line"  class="form-control " />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="form-group ">
+                                                <div class="row">
+                                                    <div class="col-sm-4">
+                                                        <label class="control-label" for="produk">Produk <span class="text-danger">*</span></label>
+                                                    </div>
+                                                    <div class="col-sm-8">
+                                                        <div class="">
+                                                            <input id="ctrl-produk"  value="<?php  echo $this->set_field_value('produk',""); ?>" type="number" placeholder="Enter Produk" step="1"  required="" name="produk"  class="form-control " />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div class="form-group ">
+                                                    <div class="row">
+                                                        <div class="col-sm-4">
+                                                            <label class="control-label" for="batch_ruah">Batch Ruah <span class="text-danger">*</span></label>
+                                                        </div>
+                                                        <div class="col-sm-8">
+                                                            <div class="">
+                                                                <input id="ctrl-batch_ruah"  value="<?php  echo $this->set_field_value('batch_ruah',""); ?>" type="text" placeholder="Enter Batch Ruah"  required="" name="batch_ruah"  class="form-control " />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <div class="form-group ">
+                                                        <div class="row">
+                                                            <div class="col-sm-4">
+                                                                <label class="control-label" for="batch_kemas">Batch Kemas <span class="text-danger">*</span></label>
+                                                            </div>
+                                                            <div class="col-sm-8">
+                                                                <div class="">
+                                                                    <input id="ctrl-batch_kemas"  value="<?php  echo $this->set_field_value('batch_kemas',""); ?>" type="text" placeholder="Enter Batch Kemas"  required="" name="batch_kemas"  class="form-control " />
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <div class="form-group ">
+                                                            <div class="row">
+                                                                <div class="col-sm-4">
+                                                                    <label class="control-label" for="berat_bulk">Berat Bulk <span class="text-danger">*</span></label>
+                                                                </div>
+                                                                <div class="col-sm-8">
+                                                                    <div class="">
+                                                                        <input id="ctrl-berat_bulk"  value="<?php  echo $this->set_field_value('berat_bulk',""); ?>" type="number" placeholder="Enter Berat Bulk" step="0.1"  required="" name="berat_bulk"  class="form-control " />
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div class="form-group ">
+                                                                <div class="row">
+                                                                    <div class="col-sm-4">
+                                                                        <label class="control-label" for="target_sachet">Target Sachet <span class="text-danger">*</span></label>
+                                                                    </div>
+                                                                    <div class="col-sm-8">
+                                                                        <div class="">
+                                                                            <input id="ctrl-target_sachet"  value="<?php  echo $this->set_field_value('target_sachet',""); ?>" type="number" placeholder="Enter Target Sachet" step="1"  required="" name="target_sachet"  class="form-control " />
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <div class="form-group ">
+                                                                    <div class="row">
+                                                                        <div class="col-sm-4">
+                                                                            <label class="control-label" for="counter_sachet">Counter Sachet <span class="text-danger">*</span></label>
+                                                                        </div>
+                                                                        <div class="col-sm-8">
+                                                                            <div class="">
+                                                                                <input id="ctrl-counter_sachet"  value="<?php  echo $this->set_field_value('counter_sachet',""); ?>" type="number" placeholder="Enter Counter Sachet" step="1"  required="" name="counter_sachet"  class="form-control " />
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div class="form-group ">
+                                                                        <div class="row">
+                                                                            <div class="col-sm-4">
+                                                                                <label class="control-label" for="sachet_percentage_final">Sachet Percentage Final <span class="text-danger">*</span></label>
+                                                                            </div>
+                                                                            <div class="col-sm-8">
+                                                                                <div class="">
+                                                                                    <input id="ctrl-sachet_percentage_final"  value="<?php  echo $this->set_field_value('sachet_percentage_final',""); ?>" type="number" placeholder="Enter Sachet Percentage Final" step="0.1"  required="" name="sachet_percentage_final"  class="form-control " />
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                        <div class="form-group ">
+                                                                            <div class="row">
+                                                                                <div class="col-sm-4">
+                                                                                    <label class="control-label" for="nc_bulk">Nc Bulk <span class="text-danger">*</span></label>
+                                                                                </div>
+                                                                                <div class="col-sm-8">
+                                                                                    <div class="">
+                                                                                        <input id="ctrl-nc_bulk"  value="<?php  echo $this->set_field_value('nc_bulk',""); ?>" type="number" placeholder="Enter Nc Bulk" step="0.1"  required="" name="nc_bulk"  class="form-control " />
+                                                                                        </div>
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+                                                                            <div class="form-group ">
+                                                                                <div class="row">
+                                                                                    <div class="col-sm-4">
+                                                                                        <label class="control-label" for="nc_sachet_kosong">Nc Sachet Kosong <span class="text-danger">*</span></label>
+                                                                                    </div>
+                                                                                    <div class="col-sm-8">
+                                                                                        <div class="">
+                                                                                            <input id="ctrl-nc_sachet_kosong"  value="<?php  echo $this->set_field_value('nc_sachet_kosong',""); ?>" type="number" placeholder="Enter Nc Sachet Kosong" step="0.1"  required="" name="nc_sachet_kosong"  class="form-control " />
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                </div>
+                                                                                <div class="form-group ">
+                                                                                    <div class="row">
+                                                                                        <div class="col-sm-4">
+                                                                                            <label class="control-label" for="nc_sachet_isi">Nc Sachet Isi <span class="text-danger">*</span></label>
+                                                                                        </div>
+                                                                                        <div class="col-sm-8">
+                                                                                            <div class="">
+                                                                                                <input id="ctrl-nc_sachet_isi"  value="<?php  echo $this->set_field_value('nc_sachet_isi',""); ?>" type="number" placeholder="Enter Nc Sachet Isi" step="0.1"  required="" name="nc_sachet_isi"  class="form-control " />
+                                                                                                </div>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                    <div class="form-group ">
+                                                                                        <div class="row">
+                                                                                            <div class="col-sm-4">
+                                                                                                <label class="control-label" for="operator_cartoning">Operator Cartoning <span class="text-danger">*</span></label>
+                                                                                            </div>
+                                                                                            <div class="col-sm-8">
+                                                                                                <div class="">
+                                                                                                    <input id="ctrl-operator_cartoning"  value="<?php  echo $this->set_field_value('operator_cartoning',""); ?>" type="text" placeholder="Enter Operator Cartoning"  required="" name="operator_cartoning"  class="form-control " />
+                                                                                                    </div>
+                                                                                                </div>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                        <div class="form-group ">
+                                                                                            <div class="row">
+                                                                                                <div class="col-sm-4">
+                                                                                                    <label class="control-label" for="operator_wrapping">Operator Wrapping <span class="text-danger">*</span></label>
+                                                                                                </div>
+                                                                                                <div class="col-sm-8">
+                                                                                                    <div class="">
+                                                                                                        <input id="ctrl-operator_wrapping"  value="<?php  echo $this->set_field_value('operator_wrapping',""); ?>" type="text" placeholder="Enter Operator Wrapping"  required="" name="operator_wrapping"  class="form-control " />
+                                                                                                        </div>
+                                                                                                    </div>
+                                                                                                </div>
+                                                                                            </div>
+                                                                                            <div class="form-group ">
+                                                                                                <div class="row">
+                                                                                                    <div class="col-sm-4">
+                                                                                                        <label class="control-label" for="target_pack">Target Pack <span class="text-danger">*</span></label>
+                                                                                                    </div>
+                                                                                                    <div class="col-sm-8">
+                                                                                                        <div class="">
+                                                                                                            <input id="ctrl-target_pack"  value="<?php  echo $this->set_field_value('target_pack',""); ?>" type="number" placeholder="Enter Target Pack" step="1"  required="" name="target_pack"  class="form-control " />
+                                                                                                            </div>
+                                                                                                        </div>
+                                                                                                    </div>
+                                                                                                </div>
+                                                                                                <div class="form-group ">
+                                                                                                    <div class="row">
+                                                                                                        <div class="col-sm-4">
+                                                                                                            <label class="control-label" for="counter_pack">Counter Pack <span class="text-danger">*</span></label>
+                                                                                                        </div>
+                                                                                                        <div class="col-sm-8">
+                                                                                                            <div class="">
+                                                                                                                <input id="ctrl-counter_pack"  value="<?php  echo $this->set_field_value('counter_pack',""); ?>" type="number" placeholder="Enter Counter Pack" step="1"  required="" name="counter_pack"  class="form-control " />
+                                                                                                                </div>
+                                                                                                            </div>
+                                                                                                        </div>
+                                                                                                    </div>
+                                                                                                    <div class="form-group ">
+                                                                                                        <div class="row">
+                                                                                                            <div class="col-sm-4">
+                                                                                                                <label class="control-label" for="proper_pack">Proper Pack <span class="text-danger">*</span></label>
+                                                                                                            </div>
+                                                                                                            <div class="col-sm-8">
+                                                                                                                <div class="">
+                                                                                                                    <input id="ctrl-proper_pack"  value="<?php  echo $this->set_field_value('proper_pack',""); ?>" type="number" placeholder="Enter Proper Pack" step="1"  required="" name="proper_pack"  class="form-control " />
+                                                                                                                    </div>
+                                                                                                                </div>
+                                                                                                            </div>
+                                                                                                        </div>
+                                                                                                        <div class="form-group ">
+                                                                                                            <div class="row">
+                                                                                                                <div class="col-sm-4">
+                                                                                                                    <label class="control-label" for="under_pack">Under Pack <span class="text-danger">*</span></label>
+                                                                                                                </div>
+                                                                                                                <div class="col-sm-8">
+                                                                                                                    <div class="">
+                                                                                                                        <input id="ctrl-under_pack"  value="<?php  echo $this->set_field_value('under_pack',""); ?>" type="number" placeholder="Enter Under Pack" step="1"  required="" name="under_pack"  class="form-control " />
+                                                                                                                        </div>
+                                                                                                                    </div>
+                                                                                                                </div>
+                                                                                                            </div>
+                                                                                                            <div class="form-group ">
+                                                                                                                <div class="row">
+                                                                                                                    <div class="col-sm-4">
+                                                                                                                        <label class="control-label" for="over_pack">Over Pack <span class="text-danger">*</span></label>
+                                                                                                                    </div>
+                                                                                                                    <div class="col-sm-8">
+                                                                                                                        <div class="">
+                                                                                                                            <input id="ctrl-over_pack"  value="<?php  echo $this->set_field_value('over_pack',""); ?>" type="number" placeholder="Enter Over Pack" step="1"  required="" name="over_pack"  class="form-control " />
+                                                                                                                            </div>
+                                                                                                                        </div>
+                                                                                                                    </div>
+                                                                                                                </div>
+                                                                                                                <div class="form-group ">
+                                                                                                                    <div class="row">
+                                                                                                                        <div class="col-sm-4">
+                                                                                                                            <label class="control-label" for="percentage_pack_final">Percentage Pack Final <span class="text-danger">*</span></label>
+                                                                                                                        </div>
+                                                                                                                        <div class="col-sm-8">
+                                                                                                                            <div class="">
+                                                                                                                                <input id="ctrl-percentage_pack_final"  value="<?php  echo $this->set_field_value('percentage_pack_final',""); ?>" type="number" placeholder="Enter Percentage Pack Final" step="0.1"  required="" name="percentage_pack_final"  class="form-control " />
+                                                                                                                                </div>
+                                                                                                                            </div>
+                                                                                                                        </div>
+                                                                                                                    </div>
+                                                                                                                    <div class="form-group ">
+                                                                                                                        <div class="row">
+                                                                                                                            <div class="col-sm-4">
+                                                                                                                                <label class="control-label" for="nc_sachet_nabrak">Nc Sachet Nabrak <span class="text-danger">*</span></label>
+                                                                                                                            </div>
+                                                                                                                            <div class="col-sm-8">
+                                                                                                                                <div class="">
+                                                                                                                                    <input id="ctrl-nc_sachet_nabrak"  value="<?php  echo $this->set_field_value('nc_sachet_nabrak',""); ?>" type="number" placeholder="Enter Nc Sachet Nabrak" step="0.1"  required="" name="nc_sachet_nabrak"  class="form-control " />
+                                                                                                                                    </div>
+                                                                                                                                </div>
+                                                                                                                            </div>
+                                                                                                                        </div>
+                                                                                                                        <div class="form-group ">
+                                                                                                                            <div class="row">
+                                                                                                                                <div class="col-sm-4">
+                                                                                                                                    <label class="control-label" for="nc_pack_kosng">Nc Pack Kosng <span class="text-danger">*</span></label>
+                                                                                                                                </div>
+                                                                                                                                <div class="col-sm-8">
+                                                                                                                                    <div class="">
+                                                                                                                                        <input id="ctrl-nc_pack_kosng"  value="<?php  echo $this->set_field_value('nc_pack_kosng',""); ?>" type="number" placeholder="Enter Nc Pack Kosng" step="0.1"  required="" name="nc_pack_kosng"  class="form-control " />
+                                                                                                                                        </div>
+                                                                                                                                    </div>
+                                                                                                                                </div>
+                                                                                                                            </div>
+                                                                                                                            <div class="form-group ">
+                                                                                                                                <div class="row">
+                                                                                                                                    <div class="col-sm-4">
+                                                                                                                                        <label class="control-label" for="nc_opp">Nc Opp <span class="text-danger">*</span></label>
+                                                                                                                                    </div>
+                                                                                                                                    <div class="col-sm-8">
+                                                                                                                                        <div class="">
+                                                                                                                                            <input id="ctrl-nc_opp"  value="<?php  echo $this->set_field_value('nc_opp',""); ?>" type="number" placeholder="Enter Nc Opp" step="0.1"  required="" name="nc_opp"  class="form-control " />
+                                                                                                                                            </div>
+                                                                                                                                        </div>
+                                                                                                                                    </div>
+                                                                                                                                </div>
+                                                                                                                                <div class="form-group ">
+                                                                                                                                    <div class="row">
+                                                                                                                                        <div class="col-sm-4">
+                                                                                                                                            <label class="control-label" for="tambahan_pack">Tambahan Pack <span class="text-danger">*</span></label>
+                                                                                                                                        </div>
+                                                                                                                                        <div class="col-sm-8">
+                                                                                                                                            <div class="">
+                                                                                                                                                <input id="ctrl-tambahan_pack"  value="<?php  echo $this->set_field_value('tambahan_pack',""); ?>" type="number" placeholder="Enter Tambahan Pack" step="1"  required="" name="tambahan_pack"  class="form-control " />
+                                                                                                                                                </div>
+                                                                                                                                            </div>
+                                                                                                                                        </div>
+                                                                                                                                    </div>
+                                                                                                                                </div>
+                                                                                                                                <div class="form-group form-submit-btn-holder text-center mt-3">
+                                                                                                                                    <div class="form-ajax-status"></div>
+                                                                                                                                    <button class="btn btn-primary" type="submit">
+                                                                                                                                        Submit
+                                                                                                                                        <i class="fa fa-send"></i>
+                                                                                                                                    </button>
+                                                                                                                                </div>
+                                                                                                                            </form>
+                                                                                                                        </div>
+                                                                                                                    </div>
+                                                                                                                </div>
+                                                                                                            </div>
+                                                                                                        </div>
+                                                                                                    </section>
