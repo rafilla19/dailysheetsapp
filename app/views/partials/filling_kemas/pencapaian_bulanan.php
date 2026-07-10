@@ -37,7 +37,7 @@ $pct_bln_over  = $pct_bln_raw > 100;
 $pct_bln       = min(100, $pct_bln_raw);
 $pct_bln_col   = ($pct_bln >= 80) ? '#198754' : (($pct_bln >= 50) ? '#e6a817' : '#dc3545');
 
-// Bulanan chart 1: batch done per bulan (YTD)
+// Bulanan chart 1: batch done per bulan (YTD) — hanya bulan yang punya data, tapi tetap berurutan
 $ytd_rows = $comp_model->GetModel()->rawQuery(
     "SELECT bulan, COUNT(*) AS total FROM filling_kemas
      WHERE LEFT(bulan, 4) = ? AND bulan <= ? AND status = 'Done'
@@ -91,46 +91,53 @@ $pct_thn_over  = $pct_thn_raw > 100;
 $pct_thn       = min(100, $pct_thn_raw);
 $pct_thn_col   = ($pct_thn >= 80) ? '#198754' : (($pct_thn >= 50) ? '#e6a817' : '#dc3545');
 
-// Tahunan chart 1: target vs actual per bulan
-$thn_monthly_rows = $comp_model->GetModel()->rawQuery(
-    "SELECT bulan_dimasukkan, actual_batch_per_bulan, target_per_bulan
-     FROM target_bulanan WHERE tahun_dimasukkan = ?
-     ORDER BY STR_TO_DATE(bulan_dimasukkan, '%Y-%m') ASC",
+// Tahunan: hanya bulan yang punya target dan/atau realisasi (tidak menampilkan bulan kosong),
+// diurutkan Januari → Desember agar chart & tabel tetap rapi dan mudah dibaca.
+$thn_target_map = [];
+$thn_target_rows_all = $comp_model->GetModel()->rawQuery(
+    "SELECT bulan_dimasukkan, target_per_bulan FROM target_bulanan WHERE tahun_dimasukkan = ?",
     [$thn_filter]
 );
-$thn_c1_labels = array_map(function($r) use ($month_abbr) {
-    $p = explode('-', $r['bulan_dimasukkan']); return $month_abbr[(int)$p[1]-1] ?? $r['bulan_dimasukkan'];
-}, $thn_monthly_rows ?: []);
-$thn_actual_d  = array_column($thn_monthly_rows ?: [], 'actual_batch_per_bulan');
-$thn_target_d  = array_column($thn_monthly_rows ?: [], 'target_per_bulan');
+foreach ($thn_target_rows_all ?: [] as $r) {
+    $thn_target_map[$r['bulan_dimasukkan']] = (float)$r['target_per_bulan'];
+}
 
-// Tahunan chart 4: persentase pencapaian per bulan
 $thn_done_rows = $comp_model->GetModel()->rawQuery(
     "SELECT bulan, COUNT(*) AS total FROM filling_kemas
      WHERE LEFT(bulan, 4) = ? AND status = 'Done'
-     GROUP BY bulan ORDER BY bulan ASC",
+     GROUP BY bulan",
     [$thn_filter]
 );
 $thn_done_map = [];
 foreach($thn_done_rows ?: [] as $r){ $thn_done_map[$r['bulan']] = (int)$r['total']; }
 
+$thn_c1_labels  = [];
+$thn_actual_d   = [];
+$thn_target_d   = [];
 $thn_pct_labels = [];
 $thn_pct_data   = [];
 $thn_summary    = [];
-foreach($thn_monthly_rows ?: [] as $r){
-    $bln_key = $r['bulan_dimasukkan'];
-    $tgt     = (float)$r['target_per_bulan'];
-    $done    = $thn_done_map[$bln_key] ?? 0;
+for ($mi = 0; $mi < 12; $mi++) {
+    $bln_key    = $thn_filter . '-' . str_pad($mi + 1, 2, '0', STR_PAD_LEFT);
+    $has_target = isset($thn_target_map[$bln_key]);
+    $done       = $thn_done_map[$bln_key] ?? 0;
+    if (!$has_target && $done === 0) continue; // bulan tanpa data sama sekali, skip biar tidak ramai
+
+    $tgt     = $thn_target_map[$bln_key] ?? 0;
     $pct     = ($tgt > 0) ? round(($done / $tgt) * 100, 1) : 0;
-    $p = explode('-', $bln_key);
-    $mi = (int)$p[1] - 1;
-    $thn_pct_labels[] = $month_abbr[$mi] ?? $bln_key;
-    $thn_pct_data[]   = (floor($pct) == $pct) ? (int)$pct : $pct;
+    $pct_int = (floor($pct) == $pct) ? (int)$pct : $pct;
+
+    $thn_c1_labels[]  = $month_abbr[$mi];
+    $thn_target_d[]   = (floor($tgt) == $tgt) ? (int)$tgt : $tgt;
+    $thn_actual_d[]   = $done;
+    $thn_pct_labels[] = $month_abbr[$mi];
+    $thn_pct_data[]   = $pct_int;
     $thn_summary[] = [
-        'bulan'   => $month_full[$mi] ?? $bln_key,
-        'target'  => (int)$tgt,
-        'actual'  => (int)$done,
-        'pct'     => (floor($pct) == $pct) ? (int)$pct : $pct,
+        'bulan'      => $month_full[$mi],
+        'target'     => (int)$tgt,
+        'actual'     => $done,
+        'pct'        => $pct_int,
+        'has_target' => $has_target,
     ];
 }
 $thn_pct_colors = array_map(function($v){
@@ -187,18 +194,6 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
 
 /* ===== PAGE HEADER ===== */
 .pb-header { margin-bottom: 24px; }
-.pb-header h4 {
-    font-size: 1.25rem;
-    font-weight: 800;
-    letter-spacing: .4px;
-    color: #1a1a2e;
-    margin: 0;
-}
-.pb-header p {
-    font-size: .82rem;
-    color: #6c757d;
-    margin: 4px 0 0;
-}
 
 /* ===== CONTROL BAR ===== */
 .pb-ctrl {
@@ -558,8 +553,9 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
 
     <!-- ===== PAGE HEADER ===== -->
     <div class="pb-header">
-        <h4>Pencapaian Bulanan &amp; Tahunan</h4>
-        <p>Monitoring realisasi dan target produksi filling &amp; kemas</p>
+        <h3 class="record-title font-weight-bold text-uppercase ml-2 mb-0">Pencapaian Bulanan &amp; Tahunan</h3>
+        <p class="text-muted ml-2 mb-0">Monitoring realisasi dan target produksi filling &amp; kemas</p>
+        <hr class="mt-2 mb-3">
     </div>
 
     <!-- ===== CONTROL BAR ===== -->
@@ -830,10 +826,12 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
                     ?>
                     <tr>
                         <td class="font-weight-bold"><?php echo $s['bulan']; ?></td>
-                        <td class="text-center"><?php echo number_format($s['target']); ?></td>
+                        <td class="text-center"><?php echo $s['has_target'] ? number_format($s['target']) : '<span class="text-muted">–</span>'; ?></td>
                         <td class="text-center font-weight-bold"><?php echo number_format($s['actual']); ?></td>
                         <td class="text-center">
-                            <?php if ($selisih > 0): ?>
+                            <?php if (!$s['has_target']): ?>
+                                <span class="text-muted">–</span>
+                            <?php elseif ($selisih > 0): ?>
                                 <span style="color:#198754;">+<?php echo number_format($selisih); ?></span>
                             <?php elseif ($selisih < 0): ?>
                                 <span style="color:#dc3545;"><?php echo number_format($selisih); ?></span>
@@ -842,9 +840,13 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
                             <?php endif; ?>
                         </td>
                         <td class="text-center">
-                            <span class="pb-pct-badge" style="background:<?php echo $pct_color; ?>;">
-                                <?php echo $s['pct']; ?>%
-                            </span>
+                            <?php if (!$s['has_target']): ?>
+                                <span class="pb-pct-badge" style="background:#e9ecef;color:#868e96;" title="Target belum diinput">N/A</span>
+                            <?php else: ?>
+                                <span class="pb-pct-badge" style="background:<?php echo $pct_color; ?>;">
+                                    <?php echo $s['pct']; ?>%
+                                </span>
+                            <?php endif; ?>
                         </td>
                     </tr>
                     <?php endforeach; ?>
@@ -888,7 +890,7 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
             <div class="d-flex align-items-start justify-content-between flex-wrap" style="gap:12px;">
                 <div>
                     <h5><i class="fa fa-line-chart"></i> Target vs Aktual Batch per Bulan — <?php echo $thn_filter; ?></h5>
-                    <div class="pb-chart-desc">Batang = Aktual, Garis = Target. Perbandingan target vs realisasi aktual per bulan.</div>
+                    <div class="pb-chart-desc">Batang = Aktual, Garis = Target. Perbandingan target vs realisasi per bulan, Januari–Desember.</div>
                 </div>
                 <div class="pb-chart-legend">
                     <span class="pb-legend-item">
@@ -1017,46 +1019,69 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
 <script>
 (function () {
 
-    // ---- Global plugin: value labels on bar/horizontalBar ----
+    // ---- Global plugin: value labels on bar/horizontalBar, plus optional point labels on line charts ----
     if (!window.__pencBulananLabelsPlugin) {
     window.__pencBulananLabelsPlugin = true;
     Chart.plugins.register({
         afterDatasetsDraw: function(chart) {
-            if(!chart.options.showDataLabels || !chart.ctx) return;
+            if(!chart.ctx) return;
             var ctx  = chart.ctx;
             var isHB = chart.config.type === 'horizontalBar';
-            chart.data.datasets.forEach(function(dataset, i) {
-                var meta = chart.getDatasetMeta(i);
-                if(meta.hidden) return;
-                if(meta.type === 'line') return;
-                meta.data.forEach(function(bar, index) {
-                    var value = dataset.data[index];
-                    if(value === null || value === undefined || +value === 0) return;
-                    if(!bar || !bar._model) return;
-                    var m = bar._model;
-                    ctx.save();
-                    if(isHB) {
-                        var bw = m.x - m.base;
-                        if(bw > 38) {
-                            ctx.fillStyle = 'rgba(255,255,255,.95)';
-                            ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
-                            ctx.textAlign = 'right';
-                            ctx.textBaseline = 'middle';
-                            ctx.fillText(value, m.x - 5, m.y);
+
+            if(chart.options.showDataLabels){
+                chart.data.datasets.forEach(function(dataset, i) {
+                    var meta = chart.getDatasetMeta(i);
+                    if(meta.hidden) return;
+                    if(meta.type === 'line') return;
+                    meta.data.forEach(function(bar, index) {
+                        var value = dataset.data[index];
+                        if(value === null || value === undefined || +value === 0) return;
+                        if(!bar || !bar._model) return;
+                        var m = bar._model;
+                        ctx.save();
+                        if(isHB) {
+                            var bw = m.x - m.base;
+                            if(bw > 38) {
+                                ctx.fillStyle = 'rgba(255,255,255,.95)';
+                                ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
+                                ctx.textAlign = 'right';
+                                ctx.textBaseline = 'middle';
+                                ctx.fillText(value, m.x - 5, m.y);
+                            } else {
+                                ctx.fillStyle = '#4a5568';
+                                ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
+                                ctx.textAlign = 'left';
+                                ctx.textBaseline = 'middle';
+                                ctx.fillText(value, m.x + 4, m.y);
+                            }
                         } else {
                             ctx.fillStyle = '#4a5568';
-                            ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
-                            ctx.textAlign = 'left';
-                            ctx.textBaseline = 'middle';
-                            ctx.fillText(value, m.x + 4, m.y);
+                            ctx.font = '600 10px -apple-system, BlinkMacSystemFont, sans-serif';
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'bottom';
+                            ctx.fillText(value, m.x, m.y - 4);
                         }
-                    } else {
-                        ctx.fillStyle = '#4a5568';
-                        ctx.font = '600 10px -apple-system, BlinkMacSystemFont, sans-serif';
-                        ctx.textAlign = 'center';
-                        ctx.textBaseline = 'bottom';
-                        ctx.fillText(value, m.x, m.y - 4);
-                    }
+                        ctx.restore();
+                    });
+                });
+            }
+
+            // Point value labels for line datasets that opt in (dataset.showValueLabel = true)
+            chart.data.datasets.forEach(function(dataset, i) {
+                if(!dataset.showValueLabel) return;
+                var meta = chart.getDatasetMeta(i);
+                if(meta.hidden) return;
+                meta.data.forEach(function(point, index) {
+                    var value = dataset.data[index];
+                    if(value === null || value === undefined) return;
+                    if(!point || !point._model) return;
+                    var m = point._model;
+                    ctx.save();
+                    ctx.fillStyle = '#1a1a2e';
+                    ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'bottom';
+                    ctx.fillText(value + (dataset.labelSuffix || ''), m.x, m.y - 10);
                     ctx.restore();
                 });
             });
@@ -1222,7 +1247,8 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
                         pointHoverRadius: 7,
                         borderWidth: 2.5,
                         fill: false,
-                        lineTension: 0.3
+                        lineTension: 0.3,
+                        spanGaps: false
                     },
                     {
                         label: 'Aktual',
@@ -1241,6 +1267,7 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
                         title: function(items){ return items[0].xLabel; },
                         label: function(item, data){
                             var lbl = data.datasets[item.datasetIndex].label;
+                            if(item.yLabel === null || item.yLabel === undefined) return '  ' + lbl + ' belum diinput';
                             return '  ' + lbl + ' : ' + item.yLabel + ' batch';
                         }
                     }
@@ -1282,7 +1309,10 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
                         pointHoverRadius: 8,
                         borderWidth: 2.5,
                         fill: true,
-                        lineTension: 0.3
+                        lineTension: 0.3,
+                        spanGaps: false,
+                        showValueLabel: true,
+                        labelSuffix: '%'
                     }
                 ]
             },
@@ -1295,13 +1325,14 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
                         title: function(items){ return items[0].xLabel; },
                         label: function(item){
                             if(item.datasetIndex !== 1) return '';
+                            if(item.yLabel === null || item.yLabel === undefined) return '  Target belum diinput';
                             return '  Pencapaian : ' + item.yLabel + '%';
                         }
                     }
                 }),
                 scales: {
                     xAxes: scalesVert.xAxes,
-                    yAxes: [{ ticks: { beginAtZero: true, fontSize: 11, fontColor: '#868e96', callback: function(v){ return v + '%'; } }, gridLines: { color: 'rgba(0,0,0,.04)', drawBorder: false, zeroLineColor: 'rgba(0,0,0,.06)' } }]
+                    yAxes: [{ ticks: { beginAtZero: true, suggestedMax: 120, fontSize: 11, fontColor: '#868e96', callback: function(v){ return v + '%'; } }, gridLines: { color: 'rgba(0,0,0,.04)', drawBorder: false, zeroLineColor: 'rgba(0,0,0,.06)' } }]
                 },
                 animation: { duration: 900, easing: 'easeOutQuart' }
             }

@@ -18,6 +18,7 @@ class Filling_kemasController extends SecureController{
 					'save_monitoring_batching', 'save_monitoring_br', 'save_monitoring_tipping',
 					'save_monitoring_rm_tipping', 'save_monitoring_rm_timbang', 'save_monitoring_spare',
 					'update_monitoring_entry', 'delete_monitoring_entry',
+					'pencapaian_opc_json', 'pencapaian_discharge_json',
 				];
 			if(in_array($action, $ajax_only)){
 				$this->status = AUTHORIZED;
@@ -1738,22 +1739,35 @@ function pencapaian($fieldname = null, $fieldvalue = null){
         try {
             if (!empty($all_queue_rows)) {
                 $db1 = $this->GetModel();
-                $existing_rows = $db1->rawQuery("SELECT batch_kode FROM next_batch");
-                $existing_set  = array_flip(array_column($existing_rows ?: [], 'batch_kode'));
+                $db1->rawQuery(
+                    "CREATE TABLE IF NOT EXISTS next_batch (
+                        id         INT(11) NOT NULL AUTO_INCREMENT,
+                        batch_code VARCHAR(50) NOT NULL,
+                        produk     VARCHAR(100) NOT NULL,
+                        tanggal    VARCHAR(20) NOT NULL,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                        PRIMARY KEY (id),
+                        UNIQUE KEY uq_batch_code (batch_code)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8",
+                    []
+                );
+                $existing_rows = $db1->rawQuery("SELECT batch_code FROM next_batch");
+                $existing_set  = array_flip(array_column($existing_rows ?: [], 'batch_code'));
 
                 foreach ($all_queue_rows as $row) {
-                    $batch_kode = $row['batch_number'] ?? null;
+                    $batch_code = $row['batch_number'] ?? null;
                     $produk     = $row['item_code'] ?? null;
                     $tanggal    = $row['step_1'] ?? null;
-                    if (!$batch_kode || $produk === null || $tanggal === null) { continue; }
-                    if (isset($existing_set[$batch_kode])) { continue; }
+                    if (!$batch_code || $produk === null || $tanggal === null) { continue; }
+                    if (isset($existing_set[$batch_code])) { continue; }
 
                     $db1->rawQuery(
-                        "INSERT INTO next_batch (batch_kode, produk, tanggal, created_at, updated_at)
+                        "INSERT INTO next_batch (batch_code, produk, tanggal, created_at, updated_at)
                          VALUES (?, ?, ?, NOW(), NOW())",
-                        [$batch_kode, $produk, $tanggal]
+                        [$batch_code, $produk, $tanggal]
                     );
-                    $existing_set[$batch_kode] = true;
+                    $existing_set[$batch_code] = true;
                 }
             }
         } catch (Exception $e) {
@@ -2160,6 +2174,50 @@ function pencapaian($fieldname = null, $fieldvalue = null){
     $data->mon_spare_api_db = $mon_spare_api_db;
     $data->mon_spare_db   = $mon_spare_db;
 
+    // ── Ambil data realtime dari opc_production (DB1) ────────────────────────
+    $opc_per_line = [];
+    try {
+        $opc_rows = $this->GetModel()->rawQuery("
+            SELECT op.TagName, op.Value
+            FROM opc_production op
+            INNER JOIN (
+                SELECT TagName, MAX(Timestamp) AS max_ts
+                FROM opc_production
+                GROUP BY TagName
+            ) latest ON op.TagName = latest.TagName AND op.Timestamp = latest.max_ts
+        ");
+        foreach (($opc_rows ?: []) as $row) {
+            $tag       = $row['TagName'];
+            $value     = $row['Value'];
+            $parts     = explode('_', $tag, 2);
+            $ln        = strtoupper($parts[0] ?? '');
+            $suffix    = $parts[1] ?? '';
+            $clean_val = trim(preg_replace('/[^\x20-\x7E]/', '', (string)$value));
+
+            if ($ln === 'C') {
+                if ($tag === 'C_TOYO.PRODUCT_NUMBER') {
+                    // "EPJB FFJ49C9J NU82" → produk = word[0], batch_running = word[1]
+                    $words = preg_split('/\s+/', $clean_val);
+                    $opc_per_line['C']['produk']        = $words[0] ?? '';
+                    $opc_per_line['C']['batch_running'] = $words[1] ?? '';
+                }
+                if ($tag === 'C_TOYO.NUMBER_OF_FILL') $opc_per_line['C']['counter_sachet'] = $value;
+            } else {
+                if ($suffix === 'RVS.PD_ShiftLeader')      $opc_per_line[$ln]['produk']         = $clean_val;
+                if ($suffix === 'RVS.PD_ProductionNumber') {
+                    // "JF942D JUN28" → first word, max 5 chars
+                    $word = explode(' ', $clean_val)[0];
+                    $opc_per_line[$ln]['batch_running'] = substr($word, 0, 5);
+                }
+                if ($suffix === 'RVS.PD_GoodBags')         $opc_per_line[$ln]['counter_sachet'] = $value;
+            }
+        }
+    } catch (Exception $e) {}
+    $data->opc_per_line = $opc_per_line;
+
+    // ── Produk & Batch Running dari Batch Reporter (discharging monitor / ibc_center) ──
+    $data->discharge_per_line = $this->get_discharge_per_line();
+
     $page_title = $this->view->page_title = "Pencapaian";
     $this->view->report_filename    = date('Y-m-d') . '-' . $page_title;
     $this->view->report_title       = $page_title;
@@ -2168,6 +2226,60 @@ function pencapaian($fieldname = null, $fieldvalue = null){
     $this->view->report_orientation = "portrait";
     $this->render_view("filling_kemas/pencapaian.php", $data);
 }
+	function pencapaian_opc_json(){
+		header('Content-Type: application/json');
+		$opc_per_line = [];
+		try {
+			$opc_rows = $this->GetModel()->rawQuery("
+				SELECT op.TagName, op.Value
+				FROM opc_production op
+				INNER JOIN (
+					SELECT TagName, MAX(Timestamp) AS max_ts
+					FROM opc_production
+					GROUP BY TagName
+				) latest ON op.TagName = latest.TagName AND op.Timestamp = latest.max_ts
+			");
+			foreach (($opc_rows ?: []) as $row) {
+				$tag       = $row['TagName'];
+				$value     = $row['Value'];
+				$parts     = explode('_', $tag, 2);
+				$ln        = strtoupper($parts[0] ?? '');
+				$suffix    = $parts[1] ?? '';
+				$clean_val = trim(preg_replace('/[^\x20-\x7E]/', '', (string)$value));
+				if ($ln === 'C') {
+					if ($tag === 'C_TOYO.PRODUCT_NUMBER') {
+						$words = preg_split('/\s+/', $clean_val);
+						$opc_per_line['C']['produk']        = $words[0] ?? '';
+						$opc_per_line['C']['batch_running'] = $words[1] ?? '';
+					}
+					if ($tag === 'C_TOYO.NUMBER_OF_FILL') $opc_per_line['C']['counter_sachet'] = $value;
+				} else {
+					if ($suffix === 'RVS.PD_ShiftLeader')      $opc_per_line[$ln]['produk']         = $clean_val;
+					if ($suffix === 'RVS.PD_ProductionNumber') {
+						$word = explode(' ', $clean_val)[0];
+						$opc_per_line[$ln]['batch_running'] = substr($word, 0, 5);
+					}
+					if ($suffix === 'RVS.PD_GoodBags')         $opc_per_line[$ln]['counter_sachet'] = $value;
+				}
+			}
+		} catch (Exception $e) {
+			echo json_encode(['error' => $e->getMessage()]);
+			return;
+		}
+		echo json_encode($opc_per_line);
+	}
+
+	/**
+	 * AJAX: Produk & Batch Running per line dari Batch Reporter (discharge).
+	 * Dipanggil berkala dari frontend - aman karena get_discharge_per_line() sudah
+	 * di-cache bersama (file, TTL BATCH_REPORTER_DISCHARGE_CACHE_TTL) jadi tidak
+	 * memicu HTTP request baru ke Batch Reporter di setiap panggilan.
+	 */
+	function pencapaian_discharge_json(){
+		header('Content-Type: application/json');
+		echo json_encode($this->get_discharge_per_line());
+	}
+
 	function pencapaian_bulanan($fieldname = null, $fieldvalue = null){
 		$this->view->page_title = "Pencapaian Bulanan & Tahunan";
 		$db = $this->GetModel();
@@ -2385,6 +2497,11 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			exit;
 		}
 
+		$this->tablename = 'next_batch_manual';
+		$this->rec_id = "$tanggal:$line";
+		$this->modeldata = ['tanggal' => $tanggal, 'line' => $line, 'batch_kode' => $batch_kode, 'produk_id' => $produk_id];
+		$this->write_to_log(!empty($existing) ? 'edit' : 'add', 'true');
+
 		render_json(['status' => 'ok', 'line' => $line, 'batch_kode' => $batch_kode]);
 	}
 
@@ -2422,6 +2539,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 		if($db->getLastError() && $db->getLastError()[1]){
 			render_error($db->getLastError()[2] ?? 'Gagal menghapus');
 		} else {
+			$this->tablename = 'next_batch_manual';
+			$this->rec_id = "$tanggal:$line";
+			$this->modeldata = ['tanggal' => $tanggal, 'line' => $line];
+			$this->write_to_log('delete', 'true');
 			render_json(['status' => 'ok', 'line' => $line]);
 		}
 	}
@@ -2459,6 +2580,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			render_error($db->getLastError()[2] ?? 'Gagal menyimpan');
 		} else {
 			$new_id = (int)$db->getLastInsertId();
+			$this->tablename = 'mesin_off_harian';
+			$this->rec_id = $new_id;
+			$this->modeldata = ['tanggal' => $tanggal, 'line' => $line, 'jam_start' => $jam_start, 'jam_end' => $jam_end, 'keterangan' => $keterangan];
+			$this->write_to_log('add', 'true');
 			render_json(['status' => 'ok', 'id' => $new_id]);
 		}
 	}
@@ -2484,6 +2609,9 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 		if($db->getLastError() && $db->getLastError()[1]){
 			render_error($db->getLastError()[2] ?? 'Gagal menghapus');
 		} else {
+			$this->tablename = 'mesin_off_harian';
+			$this->rec_id = $id;
+			$this->write_to_log('delete', 'true');
 			render_json(['status' => 'ok', 'id' => $id]);
 		}
 	}
@@ -2503,12 +2631,20 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			render_error('Data tidak valid'); return;
 		}
 		$db = $this->GetModel();
+		$applied = [];
 		foreach($updates as $u){
 			$kode  = trim($u['kode']  ?? '');
 			$value = isset($u['value']) ? (float)$u['value'] : null;
 			if(!$kode || $value === null || $value < 0) continue;
 			$db->where('kode', $kode);
 			$db->update('produk', ['target_produk' => $value]);
+			$applied[$kode] = $value;
+		}
+		if(!empty($applied)){
+			$this->tablename = 'produk';
+			$this->rec_id = array_keys($applied);
+			$this->modeldata = ['target_produk' => $applied];
+			$this->write_to_log('edit', 'true');
 		}
 		render_json(['status' => 'ok']);
 	}
@@ -2528,12 +2664,20 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			render_error('Data tidak valid'); return;
 		}
 		$db = $this->GetModel();
+		$applied = [];
 		foreach($updates as $u){
 			$kode  = trim($u['kode']  ?? '');
 			$value = isset($u['value']) ? (float)$u['value'] : null;
 			if(!$kode || $value === null || $value <= 0) continue;
 			$db->where('kode', $kode);
 			$db->update('produk', ['target_capaian' => $value]);
+			$applied[$kode] = $value;
+		}
+		if(!empty($applied)){
+			$this->tablename = 'produk';
+			$this->rec_id = array_keys($applied);
+			$this->modeldata = ['target_capaian' => $applied];
+			$this->write_to_log('edit', 'true');
 		}
 		render_json(['status' => 'ok']);
 	}
@@ -2569,6 +2713,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			$lastErr = $db->getLastError();
 			if($lastErr && $lastErr[2]) $errs[] = $lastErr[2];
 		}
+		$this->tablename = 'monitoring';
+		$this->rec_id = $tanggal;
+		$this->modeldata = ['jenis' => 'batching', 'rows' => $rows];
+		$this->write_to_log('edit', empty($errs) ? 'true' : 'false');
 		render_json(['status' => empty($errs)?'ok':'error', 'saved'=>count($rows), 'errors'=>$errs]);
 	}
 
@@ -2602,6 +2750,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			$lastErr = $db->getLastError();
 			if($lastErr && $lastErr[2]) $errs[] = $lastErr[2];
 		}
+		$this->tablename = 'monitoring';
+		$this->rec_id = $tanggal;
+		$this->modeldata = ['jenis' => 'br_setor_qa', 'rows' => $rows];
+		$this->write_to_log('edit', empty($errs) ? 'true' : 'false');
 		render_json(['status' => empty($errs)?'ok':'error', 'saved'=>count($rows), 'errors'=>$errs]);
 	}
 
@@ -2633,6 +2785,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			$lastErr = $db->getLastError();
 			if($lastErr && $lastErr[2]) $errs[] = $lastErr[2];
 		}
+		$this->tablename = 'monitoring';
+		$this->rec_id = $tanggal;
+		$this->modeldata = ['jenis' => 'tipping', 'rows' => $rows];
+		$this->write_to_log('edit', empty($errs) ? 'true' : 'false');
 		render_json(['status' => empty($errs)?'ok':'error', 'saved'=>count($rows), 'errors'=>$errs]);
 	}
 
@@ -2676,6 +2832,38 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			$spare_bulk_rows = $this->fetch_ibc_pg('batched', $tanggal);
 			if($tipping_rows !== null)    $this->upsert_monitoring_api($db, $tanggal, 'tipping_api', $tipping_rows);
 			if($spare_bulk_rows !== null) $this->upsert_monitoring_api($db, $tanggal, 'spare_bulk_api', $spare_bulk_rows);
+		}
+	}
+
+	/**
+	 * Ambil Produk & Batch Running per line dari Batch Reporter (endpoint discharge).
+	 * Di-cache bersama (file, TTL pendek) supaya satu page load tidak memicu 1 HTTP
+	 * request per line ke Batch Reporter setiap kali diakses.
+	 */
+	private function get_discharge_per_line(){
+		$cache_file = BATCH_REPORTER_DISCHARGE_CACHE_FILE;
+		if(file_exists($cache_file) && (time() - filemtime($cache_file)) < BATCH_REPORTER_DISCHARGE_CACHE_TTL){
+			$cached = json_decode(file_get_contents($cache_file), true);
+			if(is_array($cached)) return $cached;
+		}
+
+		try {
+			$lines_raw = $this->GetModel()->rawQuery("SELECT line FROM line WHERE is_active = 1");
+			$lines     = array_column($lines_raw ?: [], 'line');
+
+			require_once ROOT . 'helpers/BatchReporterClient.php';
+			$client = new BatchReporterClient();
+			$discharge_per_line = $client->fetchAllDischargeLines($lines);
+
+			file_put_contents($cache_file, json_encode($discharge_per_line), LOCK_EX);
+			return $discharge_per_line;
+		} catch(Exception $e) {
+			// Batch Reporter tidak terjangkau - pakai cache lama walau kedaluwarsa, drpd kosong total
+			if(file_exists($cache_file)){
+				$cached = json_decode(file_get_contents($cache_file), true);
+				if(is_array($cached)) return $cached;
+			}
+			return [];
 		}
 	}
 
@@ -2749,6 +2937,9 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 		if($id < 1){ render_error('ID tidak valid'); return; }
 		$db = $this->GetModel();
 		$db->rawQuery("DELETE FROM monitoring WHERE id=?", [$id]);
+		$this->tablename = 'monitoring';
+		$this->rec_id = $id;
+		$this->write_to_log('delete', 'true');
 		render_json(['status' => 'ok']);
 	}
 
@@ -2771,6 +2962,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			"UPDATE monitoring SET produk=?, shift_id=?, aktual=?, note=? WHERE id=?",
 			[$produk, $shift_id, $aktual, $note, $id]
 		);
+		$this->tablename = 'monitoring';
+		$this->rec_id = $id;
+		$this->modeldata = ['produk' => $produk, 'shift_id' => $shift_id, 'aktual' => $aktual, 'note' => $note];
+		$this->write_to_log('edit', 'true');
 		render_json(['status' => 'ok', 'id' => $id, 'total' => $total]);
 	}
 
@@ -2801,6 +2996,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			$lastErr = $db->getLastError();
 			if($lastErr && $lastErr[2]) $errs[] = $lastErr[2];
 		}
+		$this->tablename = 'monitoring';
+		$this->rec_id = $tanggal;
+		$this->modeldata = ['jenis' => 'rm_siap_tipping', 'rows' => $rows];
+		$this->write_to_log('edit', empty($errs) ? 'true' : 'false');
 		render_json(['status' => empty($errs)?'ok':'error', 'saved'=>count($rows), 'errors'=>$errs]);
 	}
 
@@ -2831,6 +3030,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			$lastErr = $db->getLastError();
 			if($lastErr && $lastErr[2]) $errs[] = $lastErr[2];
 		}
+		$this->tablename = 'monitoring';
+		$this->rec_id = $tanggal;
+		$this->modeldata = ['jenis' => 'rm_siap_timbang', 'rows' => $rows];
+		$this->write_to_log('edit', empty($errs) ? 'true' : 'false');
 		render_json(['status' => empty($errs)?'ok':'error', 'saved'=>count($rows), 'errors'=>$errs]);
 	}
 
@@ -2860,6 +3063,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			$lastErr = $db->getLastError();
 			if($lastErr && $lastErr[2]) $errs[] = $lastErr[2];
 		}
+		$this->tablename = 'monitoring';
+		$this->rec_id = $tanggal;
+		$this->modeldata = ['jenis' => 'spare_bulk', 'rows' => $rows];
+		$this->write_to_log('edit', empty($errs) ? 'true' : 'false');
 		render_json(['status' => empty($errs)?'ok':'error', 'saved'=>count($rows), 'errors'=>$errs]);
 	}
 
@@ -3291,6 +3498,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 		if($db->getLastError()){
 			render_error('Database error: ' . $db->getLastError()); return;
 		}
+		$this->tablename = 'target_bulanan';
+		$this->rec_id = $bulan;
+		$this->modeldata = ['bulan_dimasukkan' => $bulan, 'tahun_dimasukkan' => $tahun, 'target_per_bulan' => (float)$target];
+		$this->write_to_log($existing ? 'edit' : 'add', 'true');
 		render_json(['status' => 'ok', 'bulan' => $bulan, 'target' => (float)$target]);
 	}
 }

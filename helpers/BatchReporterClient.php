@@ -255,4 +255,44 @@ class BatchReporterClient {
 
         return $byDate;
     }
+
+    /**
+     * Ambil status discharge (produk/batch yang sedang discharging) untuk satu line.
+     * Body request pakai "machine_no" = kode line apa adanya (mis. "A"), BUKAN kode train
+     * (K1G#P01) - endpoint mengembalikan data kosong kalau dikasih kode train.
+     * Return: ['produk' => discharging_bulk_code, 'batch_running' => discharging_batch_no,
+     *          'batch_ruah' => batching_batch_no, 'raw' => [...]] atau null.
+     */
+    function fetchDischargeLine($lineCode){
+        $result = $this->apiPost(BATCH_REPORTER_DISCHARGE_PATH, ['machine_no' => $lineCode]);
+        $discharge = $result['data']['discharge'] ?? null;
+        if(!is_array($discharge)) return null;
+
+        $batchNo   = trim($discharge['discharging_batch_no']   ?? '');
+        $bulkCode  = trim($discharge['discharging_bulk_code']  ?? '');
+        $ruahBatch = trim($discharge['batching_batch_no']      ?? '');
+        if($batchNo === '' && $bulkCode === '') return null;
+
+        return [
+            'produk'        => $bulkCode,
+            'batch_running' => $batchNo,
+            'batch_ruah'    => $ruahBatch,
+            'raw'           => $discharge,
+        ];
+    }
+
+    /**
+     * Ambil status discharge untuk banyak line sekaligus (satu request per line).
+     * Return: [ 'A' => ['produk'=>.., 'batch_running'=>..], ... ] (line yang gagal/kosong dilewati)
+     */
+    function fetchAllDischargeLines(array $lineCodes){
+        $out = [];
+        foreach($lineCodes as $ln){
+            try {
+                $data = $this->fetchDischargeLine($ln);
+                if($data) $out[$ln] = $data;
+            } catch(Exception $e) { /* skip line yang gagal, jangan gagalkan semua */ }
+        }
+        return $out;
+    }
 }

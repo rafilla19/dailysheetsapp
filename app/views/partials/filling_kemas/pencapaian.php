@@ -34,21 +34,43 @@ $next_batch_per_line      = $view_data->next_batch_per_line      ?? [];
 $next_batch_item_per_line = $view_data->next_batch_item_per_line ?? [];
 $running_batches          = $view_data->running_batches           ?? [];
 
+function clean_opc_str($value, $max_len = null) {
+    $clean = preg_replace('/[^\x20-\x7E]/', '', (string)$value);
+    $clean = trim($clean);
+    if ($max_len !== null) {
+        $clean = substr(explode(' ', $clean)[0], 0, $max_len);
+    }
+    return $clean;
+}
+
 function getProgressColor($pct){
     if($pct >= 80) return "bg-success";
     if($pct >= 50) return "bg-warning";
     return "bg-danger";
 }
 
-function calcNextBatch($r){
+// Kapasitas sachet/jam per line = speed(rpm/cyc per menit) x 60 x jumlah line sachet x efisiensi.
+// RVS (line A,B,D,E,F,G,H,J,K,L,M,N,P,R,S,T): 80rpm x 6 line sachet x efisiensi 0,75 = 21.600/jam.
+// Line C: RVS 80rpm tapi 10 line sachet -> 36.000/jam. MF1/MF2: mesin cyc, 12 line sachet, tanpa faktor efisiensi.
+function getLineCapacityPerHour($ln){
+    $ln = strtoupper(trim((string)$ln));
+    $mf_speed = ['MF1' => 40, 'MF2' => 36];
+    if(isset($mf_speed[$ln])){
+        return $mf_speed[$ln] * 60 * 12;
+    }
+    $sachet_lines = ($ln === 'C') ? 10 : 6;
+    return 80 * 60 * $sachet_lines * 0.75;
+}
+
+function calcNextBatch($r, $opc_counter = null, $ln = null){
     if(!$r) return ['jam_str' => '—', 'sisa_jam' => null];
     $target  = (int)($r['target_sachet']  ?? 0);
-    $counter = (int)($r['counter_sachet'] ?? 0);
+    $counter = ($opc_counter !== null) ? (int)$opc_counter : (int)($r['counter_sachet'] ?? 0);
     if($target <= 0 || $counter >= $target){
         return ['jam_str' => 'Selesai', 'sisa_jam' => 0];
     }
     $sisa_sachet = $target - $counter;
-    $sisa_jam    = $sisa_sachet / 21600;
+    $sisa_jam    = $sisa_sachet / getLineCapacityPerHour($ln);
     $sisa_detik  = round($sisa_jam * 3600);
     $jam_mulai_str = $r['tanggal_dibuat'] ?? null;
     if($jam_mulai_str){
@@ -125,6 +147,8 @@ $mon_spare_api_db          = $view_data->mon_spare_api_db          ?? [];
 $mon_rm_tip_db             = $view_data->mon_rm_tip_db             ?? [];
 $mon_rm_tim_db             = $view_data->mon_rm_tim_db             ?? [];
 $mon_spare_db              = $view_data->mon_spare_db              ?? [];
+$opc_per_line              = $view_data->opc_per_line             ?? [];
+$discharge_per_line        = $view_data->discharge_per_line       ?? [];
 $mon_batching_js = array_map(function($r) use ($nb_produk_kode_map){
     $p = $r['produk'] ?: (isset($r['produk_id']) && $r['produk_id'] ? ($nb_produk_kode_map[(int)$r['produk_id']] ?? '') : '');
     return ['p'=>$p,'s'=>(int)$r['shift_id'],'a'=>$r['aktual']];

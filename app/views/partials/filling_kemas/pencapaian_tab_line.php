@@ -35,26 +35,40 @@
                                 <tbody>
                                 <?php foreach($all_lines as $ln):
                                     $r            = $lines_data[$ln] ?? null;
+                                    $opc          = $opc_per_line[$ln] ?? null;
+                                    $discharge    = $discharge_per_line[$ln] ?? null;
                                     $stp          = ($r === null);
-                                    $pct_filling  = $r ? (float)($r['sachet_percentage_final'] ?? 0) : 0;
-                                    $pct_packing  = $r ? (float)($r['percentage_pack_final']   ?? 0) : 0;
+                                    $m_target_sachet  = $r ? (int)($r['target_sachet'] ?? 0) : 0;
+                                    $m_target_pack    = $r ? (int)($r['target_pack']   ?? 0) : 0;
+                                    $m_counter_pack   = $r ? (int)($r['counter_pack']  ?? 0) : 0;
+                                    $m_counter_sachet = $opc ? (int)($opc['counter_sachet'] ?? 0) : ($r ? (int)($r['counter_sachet'] ?? 0) : 0);
+                                    $pct_filling  = ($m_target_sachet > 0) ? round(($m_counter_sachet / $m_target_sachet) * 100, 2) : ($r ? (float)($r['sachet_percentage_final'] ?? 0) : 0);
+                                    $pct_packing  = $r ? (float)($r['percentage_pack_final'] ?? 0) : 0;
                                     $pbar         = getProgressColor($pct_filling);
-                                    $produk_label = $r ? htmlspecialchars($r['produk_kode']) : '—';
-                                    $nb           = calcNextBatch($r);
+                                    $opc_counter  = $opc ? ($opc['counter_sachet'] ?? null) : null;
+                                    // Produk & Batch Running: sumber utama = Batch Reporter (discharging monitor / ibc_center),
+                                    // fallback ke data manual filling_kemas kalau line belum punya mapping train atau API gagal.
+                                    $produk_label = $discharge ? htmlspecialchars($discharge['produk'] ?? '') : ($r ? htmlspecialchars($r['produk_kode']) : '');
+                                    if ($produk_label === '') $produk_label = '—';
+                                    $batch_running_label = $discharge ? htmlspecialchars($discharge['batch_running'] ?? '') : ($r ? htmlspecialchars($r['batch_ruah'] ?? '') : '');
+                                    if ($batch_running_label === '') $batch_running_label = '—';
+                                    // Batch Ruah & Batch Kemas (modal detail): sumber utama = Batch Reporter
+                                    // (batching_batch_no / discharging_batch_no), fallback ke data manual filling_kemas.
+                                    $batch_ruah_label  = $discharge ? htmlspecialchars($discharge['batch_ruah'] ?? '') : ($r ? htmlspecialchars($r['batch_ruah'] ?? '') : '');
+                                    if ($batch_ruah_label === '') $batch_ruah_label = '—';
+                                    $batch_kemas_label = $discharge ? htmlspecialchars($discharge['batch_running'] ?? '') : ($r ? htmlspecialchars($r['batch_kemas'] ?? '') : '');
+                                    if ($batch_kemas_label === '') $batch_kemas_label = '—';
+                                    $nb           = calcNextBatch($r, $opc_counter, $ln);
                                     $next_kode    = $next_batch_per_line[$ln] ?? null;
-                                    $m_counter_sachet = $r['counter_sachet'] ?? 0;
-                                    $m_target_sachet  = $r['target_sachet']  ?? 0;
-                                    $m_counter_pack   = $r['counter_pack']   ?? 0;
-                                    $m_target_pack    = $r['target_pack']    ?? 0;
-                                    $m_status         = $r ? htmlspecialchars($r['status']) : 'STOPPED';
-                                    $m_tgl_dibuat     = $r['tanggal_dibuat'] ?? '';
+                                    $m_status     = $r ? htmlspecialchars($r['status']) : 'STOPPED';
+                                    $m_tgl_dibuat = $r['tanggal_dibuat'] ?? '';
                                 ?>
                                 <tr class="line-row"
                                     data-toggle="modal" data-target="#modalLineDetail"
                                     data-line="<?=$ln?>"
                                     data-produk="<?=$produk_label?>"
-                                    data-batch-ruah="<?=htmlspecialchars($r['batch_ruah']  ?? '—')?>"
-                                    data-batch-kemas="<?=htmlspecialchars($r['batch_kemas'] ?? '—')?>"
+                                    data-batch-ruah="<?=$batch_ruah_label?>"
+                                    data-batch-kemas="<?=$batch_kemas_label?>"
                                     data-filling="<?=$pct_filling?>"
                                     data-packing="<?=$pct_packing?>"
                                     data-status="<?=$m_status?>"
@@ -76,30 +90,27 @@
                                         </div>
                                     </td>
 
-<td class="align-middle text-muted"><?=$produk_label?></td>
+<td class="align-middle text-muted opc-produk"><?=$produk_label?></td>
 
-<td class="align-middle">
-    <?php
-    $bk = $r ? htmlspecialchars($r['batch_kemas'] ?? '—') : '—';
-    if($bk && $bk !== '—'):
-    ?>
+<td class="align-middle opc-batch">
+    <?php if($batch_running_label && $batch_running_label !== '—'): ?>
         <span style="background:#f4f4f4;border:1px solid #e0e0e0;border-radius:6px;
                      padding:3px 10px;font-size:.82rem;font-weight:700;letter-spacing:.3px;">
-            <?=$bk?>
+            <?=$batch_running_label?>
         </span>
     <?php else: ?>
         <span class="text-muted">—</span>
     <?php endif; ?>
 </td>
 
-                                    <td class="align-middle" style="min-width:160px;">
+                                    <td class="align-middle opc-pencapaian" style="min-width:160px;">
                                         <?php if($stp || $pct_filling == 0): ?>
                                             <span class="text-muted">—</span>
                                         <?php else: ?>
                                             <div class="progress rounded mb-1" style="height:6px;">
-                                                <div class="progress-bar <?=$pbar?>" style="width:<?=$pct_filling?>%"></div>
+                                                <div class="progress-bar opc-pbar <?=$pbar?>" style="width:<?=$pct_filling?>%"></div>
                                             </div>
-                                            <small class="text-muted"><strong class="text-dark"><?=$pct_filling?>%</strong></small>
+                                            <small class="text-muted"><strong class="text-dark opc-pct"><?=$pct_filling?>%</strong></small>
                                         <?php endif; ?>
                                     </td>
 
@@ -539,4 +550,95 @@ $('#nbDelBtn').on('click', function(){
         }
     });
 });
+
+/* ═══════════════════════════════════════════════════════════════
+   OPC REAL-TIME POLLING (setiap 1 detik)
+   Catatan: Produk & Batch Running TIDAK di-update di sini lagi -
+   sumbernya sekarang Batch Reporter (discharge), di-render server-side
+   dan di-refresh tiap reload halaman (lihat get_discharge_per_line()
+   di controller, cache ~<?= BATCH_REPORTER_DISCHARGE_CACHE_TTL ?>s).
+   Polling ini hanya untuk Counter Sachet / Pencapaian yang real-time dari OPC.
+═══════════════════════════════════════════════════════════════ */
+function opcPollUpdate() {
+    $.ajax({
+        url     : '<?php print_link("filling_kemas/pencapaian_opc_json") ?>',
+        method  : 'GET',
+        dataType: 'json',
+        success : function(data) {
+            $.each(data, function(ln, opc) {
+                var $row = $('.line-row[data-line="' + ln + '"]');
+                if (!$row.length) return;
+
+                // Counter Sachet + recalculate progress bar
+                if (opc.counter_sachet !== undefined) {
+                    var counter = parseInt(opc.counter_sachet) || 0;
+                    var target  = parseInt($row.data('target-sachet')) || 0;
+                    $row.data('counter-sachet', counter);
+
+                    var $cell = $row.find('.opc-pencapaian');
+                    if (target > 0) {
+                        var pct = Math.round((counter / target) * 10000) / 100;
+                        var pctCapped = Math.min(pct, 100);
+                        var barClass = pct >= 80 ? 'bg-success' : (pct >= 50 ? 'bg-warning' : 'bg-danger');
+                        if ($cell.find('.opc-pbar').length) {
+                            $cell.find('.opc-pbar').css('width', pctCapped + '%')
+                                .removeClass('bg-success bg-warning bg-danger bg-secondary').addClass(barClass);
+                            $cell.find('.opc-pct').text(pct + '%');
+                        } else {
+                            $cell.html(
+                                '<div class="progress rounded mb-1" style="height:6px;">' +
+                                '<div class="progress-bar opc-pbar ' + barClass + '" style="width:' + pctCapped + '%"></div>' +
+                                '</div>' +
+                                '<small class="text-muted"><strong class="text-dark opc-pct">' + pct + '%</strong></small>'
+                            );
+                        }
+                    }
+                }
+            });
+        }
+    });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   DISCHARGE POLLING (Produk & Batch Running dari Batch Reporter)
+   Interval ikut cache TTL server (get_discharge_per_line) supaya tiap
+   poll dapat kesempatan data baru, tanpa nambah beban ke Batch Reporter.
+═══════════════════════════════════════════════════════════════ */
+function dischargePollUpdate() {
+    $.ajax({
+        url     : '<?php print_link("filling_kemas/pencapaian_discharge_json") ?>',
+        method  : 'GET',
+        dataType: 'json',
+        success : function(data) {
+            $.each(data, function(ln, d) {
+                var $row = $('.line-row[data-line="' + ln + '"]');
+                if (!$row.length) return;
+
+                var produk = d.produk || '';
+                $row.find('.opc-produk').text(produk || '—');
+                $row.data('produk', produk || '—');
+
+                var br = d.batch_running || '';
+                if (br) {
+                    $row.find('.opc-batch').html(
+                        '<span style="background:#f4f4f4;border:1px solid #e0e0e0;border-radius:6px;' +
+                        'padding:3px 10px;font-size:.82rem;font-weight:700;letter-spacing:.3px;">' +
+                        escHtml(br) + '</span>'
+                    );
+                } else {
+                    $row.find('.opc-batch').html('<span class="text-muted">—</span>');
+                }
+                // Modal detail: Batch Ruah = batching_batch_no, Batch Kemas = discharging_batch_no
+                $row.data('batch-ruah', d.batch_ruah || '—');
+                $row.data('batch-kemas', br || '—');
+            });
+        }
+    });
+}
+
+// Hanya polling kalau lagi di halaman hari ini (bukan histori)
+<?php if($is_today ?? true): ?>
+setInterval(opcPollUpdate, 1000);
+setInterval(dischargePollUpdate, <?= (int)(BATCH_REPORTER_DISCHARGE_CACHE_TTL * 1000) ?>);
+<?php endif; ?>
 </script>

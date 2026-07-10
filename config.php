@@ -85,8 +85,8 @@ define("DEFAULT_EMAIL_ACCOUNT_NAME", "");
 
 // Database Configuration Settings
 define("DB_HOST", "10.127.17.10");
-define("DB_USERNAME", "pc-shalwa");
-define("DB_PASSWORD", "pc-shalwa");
+define("DB_USERNAME", "pc-shalwaa");
+define("DB_PASSWORD", "pc-shalwaa");
 define("DB_NAME", "daily_sheets_app");
 define("DB_TYPE", "mysql");
 define("DB_PORT", "3306");
@@ -103,8 +103,8 @@ define("DB2_CHARSET", "utf8");
 
 // Database Configuration Settings 3 breakdown management
 define("DB3_HOST", "10.127.17.10");
-define("DB3_USERNAME", "pc-shalwa");
-define("DB3_PASSWORD", "pc-shalwa");
+define("DB3_USERNAME", "pc-shalwaa");
+define("DB3_PASSWORD", "pc-shalwaa");
 define("DB3_NAME", "new_breakdown_management_2");
 define("DB3_TYPE", "mysql");
 define("DB3_PORT", "3306");
@@ -122,9 +122,14 @@ define("BATCH_REPORTER_BASEURL", "http://10.127.15.131:22000");
 define("BATCH_REPORTER_LOGIN_PATH", "/api/login");
 define("BATCH_REPORTER_REFRESH_PATH", "/api/r/auth");
 define("BATCH_REPORTER_IBC_PATH", "/api/r/monitor/ibc-tank");
+define("BATCH_REPORTER_DISCHARGE_PATH", "/api/r/monitor/discharge");
 define("BATCH_REPORTER_USERNAME", "pkpa");
 define("BATCH_REPORTER_PASSWORD", "pkpab7");
 define("BATCH_REPORTER_TOKEN_FILE", ROOT . "storage/batch_reporter_token.json");
+define("BATCH_REPORTER_DISCHARGE_CACHE_FILE", ROOT . "storage/batch_reporter_discharge_cache.json");
+define("BATCH_REPORTER_DISCHARGE_CACHE_TTL", 20); // seconds - shared across all users hitting pencapaian page
+// Catatan: endpoint discharge dipanggil dengan machine_no = kode Line apa adanya (mis. "A"),
+// BUKAN kode train (K1G#P01) - endpoint balik data kosong kalau dikasih kode train.
 
 define("MAX_RECORD_COUNT", 20); //Default Max Records to Retrieve  per Page
 define("ORDER_TYPE", "DESC");  //Default Order Type
