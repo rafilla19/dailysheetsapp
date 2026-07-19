@@ -84,27 +84,27 @@ define("DEFAULT_EMAIL", "");
 define("DEFAULT_EMAIL_ACCOUNT_NAME", "");
 
 // Database Configuration Settings
-define("DB_HOST", "10.127.17.10");
-define("DB_USERNAME", "pc-shalwaa");
-define("DB_PASSWORD", "pc-shalwaa");
-define("DB_NAME", "daily_sheets_app");
+define("DB_HOST", "localhost");
+define("DB_USERNAME", "root");
+define("DB_PASSWORD", "");
+define("DB_NAME", "daily_sheets_app_blank");
 define("DB_TYPE", "mysql");
 define("DB_PORT", "3306");
 define("DB_CHARSET", "utf8");
 
 // Database Configuration Settings 2 next batch
-define("DB2_HOST", "10.127.6.16");
-define("DB2_USERNAME", "pc-shalwa");
-define("DB2_PASSWORD", "pc-shalwa");
+define("DB2_HOST", "localhost");
+define("DB2_USERNAME", "root");
+define("DB2_PASSWORD", "");
 define("DB2_NAME", "batch_tracker");
 define("DB2_TYPE", "mysql");
 define("DB2_PORT", "3306");
 define("DB2_CHARSET", "utf8");
 
 // Database Configuration Settings 3 breakdown management
-define("DB3_HOST", "10.127.17.10");
-define("DB3_USERNAME", "pc-shalwaa");
-define("DB3_PASSWORD", "pc-shalwaa");
+define("DB3_HOST", "localhost");
+define("DB3_USERNAME", "root");
+define("DB3_PASSWORD", " ");
 define("DB3_NAME", "new_breakdown_management_2");
 define("DB3_TYPE", "mysql");
 define("DB3_PORT", "3306");
