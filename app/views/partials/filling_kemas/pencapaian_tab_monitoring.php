@@ -168,9 +168,11 @@ $mon_produk_json = json_encode(array_keys($mon_produk_arr));
                 <tr class="mon-empty-row"><td colspan="5">Belum ada entri — klik tambah baris</td></tr>
             </tbody>
         </table>
+        <?php if($can_manage_monitoring): ?>
         <button class="mon-add-btn" data-toggle="modal" data-target="#modalAddBatching">
             <i class="fa fa-plus"></i> Tambah entri
         </button>
+        <?php endif; ?>
     </div>
 
     <?php /* 6. BR SUDAH SETOR QA */ ?>
@@ -190,9 +192,11 @@ $mon_produk_json = json_encode(array_keys($mon_produk_arr));
                 <tr class="mon-empty-row"><td colspan="4">Belum ada BR yang disetor ke QA</td></tr>
             </tbody>
         </table>
+        <?php if($can_manage_monitoring): ?>
         <button class="mon-add-btn" data-toggle="modal" data-target="#modalAddBr">
             <i class="fa fa-plus"></i> Tambah entri
         </button>
+        <?php endif; ?>
     </div>
 
 </div><!-- /mon-grid manual -->

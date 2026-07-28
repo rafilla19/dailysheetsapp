@@ -87,7 +87,7 @@ define("DEFAULT_EMAIL_ACCOUNT_NAME", "");
 define("DB_HOST", "localhost");
 define("DB_USERNAME", "root");
 define("DB_PASSWORD", "");
-define("DB_NAME", "daily_sheets_app_blank");
+define("DB_NAME", "daily_sheets_app_blank2");
 define("DB_TYPE", "mysql");
 define("DB_PORT", "3306");
 define("DB_CHARSET", "utf8");

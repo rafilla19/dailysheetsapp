@@ -180,6 +180,7 @@ $url_bulanan = $page_base_url . '?view=bulanan&filling_kemas_bulan=' . urlencode
 $url_tahunan = $page_base_url . '?view=tahunan&filling_kemas_tahun=' . urlencode($thn_filter);
 
 ob_start(); print_link('filling_kemas/save_target_bulanan_input'); $ajax_url_bln = ob_get_clean();
+ob_start(); print_link('filling_kemas/delete_target_bulanan_input'); $ajax_url_del_bln = ob_get_clean();
 
 // Pre-fill modal
 $existing_bln_target_row = $comp_model->GetModel()->rawQueryOne(
@@ -1002,6 +1003,9 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
                 <div id="tb_alert" class="alert mt-3 mb-0 py-2" style="display:none;font-size:.84rem;border-radius:8px;"></div>
             </div>
             <div class="modal-footer border-0 pt-0">
+                <button type="button" id="btnDeleteTargetBulanan" class="btn btn-outline-danger btn-sm px-3 mr-auto" style="font-weight:600;border-radius:6px;">
+                    <i class="fa fa-trash mr-1"></i>Hapus Target
+                </button>
                 <button type="button" class="btn btn-light btn-sm px-4" data-dismiss="modal" style="font-weight:600;border-radius:6px;">
                     Batal
                 </button>
@@ -1407,8 +1411,10 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
     // ============================
     //  MODAL AJAX
     // ============================
-    var _csrfToken  = '<?php echo $csrf_token; ?>';
-    var _ajaxUrlBln = '<?php echo $ajax_url_bln; ?>';
+    var _csrfToken    = '<?php echo $csrf_token; ?>';
+    var _ajaxUrlBln   = '<?php echo $ajax_url_bln; ?>';
+    var _ajaxUrlDelBln = '<?php echo $ajax_url_del_bln; ?>';
+    var _pageBaseUrl  = '<?php echo $page_base_url; ?>';
 
     function showToast(msg, type) {
         var cls = type === 'success' ? 'alert-success' : 'alert-danger';
@@ -1448,7 +1454,11 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
                 if(res && res.status === 'ok'){
                     $('#modalTargetBulanan').modal('hide');
                     showToast('<i class="fa fa-check-circle mr-1"></i>Target bulanan berhasil disimpan!', 'success');
-                    setTimeout(function(){ location.reload(); }, 1600);
+                    // Redirect ke bulan yang baru saja disimpan (bukan sekadar reload halaman
+                    // saat ini), karena user bisa memilih bulan lain di modal selain yang sedang dilihat.
+                    setTimeout(function(){
+                        window.location.href = _pageBaseUrl + '?view=bulanan&filling_kemas_bulan=' + encodeURIComponent(res.bulan);
+                    }, 1600);
                 } else {
                     showModalAlert($alert, 'Gagal menyimpan.', 'danger');
                     $btn.prop('disabled', false).html('<i class="fa fa-save mr-1"></i>Simpan Target');
@@ -1463,9 +1473,48 @@ $modal_bln_target = $existing_bln_target_row ? (int)$existing_bln_target_row['ta
         });
     });
 
+    $('#btnDeleteTargetBulanan').on('click', function(){
+        var bulan  = $('#tb_bulan').val().trim();
+        var $btn   = $(this);
+        var $alert = $('#tb_alert');
+        $alert.hide();
+        if(!bulan){
+            showModalAlert($alert, '<i class="fa fa-exclamation-circle mr-1"></i>Pilih bulan terlebih dahulu.', 'danger');
+            return;
+        }
+        if(!confirm('Hapus target bulan ' + bulan + '? Tindakan ini tidak bisa dibatalkan.')) return;
+        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin mr-1"></i>Menghapus...');
+        $.ajax({
+            url: _ajaxUrlDelBln,
+            method: 'POST',
+            dataType: 'json',
+            headers: {'X-Requested-With': 'XMLHttpRequest'},
+            data: { bulan: bulan, csrf_token: _csrfToken },
+            success: function(res){
+                if(res && res.status === 'ok'){
+                    $('#modalTargetBulanan').modal('hide');
+                    showToast('<i class="fa fa-check-circle mr-1"></i>Target bulanan berhasil dihapus!', 'success');
+                    setTimeout(function(){
+                        window.location.href = _pageBaseUrl + '?view=bulanan&filling_kemas_bulan=' + encodeURIComponent(bulan);
+                    }, 1600);
+                } else {
+                    showModalAlert($alert, (res && res.message) ? res.message : 'Gagal menghapus.', 'danger');
+                    $btn.prop('disabled', false).html('<i class="fa fa-trash mr-1"></i>Hapus Target');
+                }
+            },
+            error: function(xhr){
+                var msg = 'Terjadi kesalahan saat menghapus.';
+                try { var r = JSON.parse(xhr.responseText); msg = r.message || msg; } catch(e){}
+                showModalAlert($alert, '<i class="fa fa-times-circle mr-1"></i>' + msg, 'danger');
+                $btn.prop('disabled', false).html('<i class="fa fa-trash mr-1"></i>Hapus Target');
+            }
+        });
+    });
+
     $('#modalTargetBulanan').on('hidden.bs.modal', function(){
         $('#tb_alert').hide();
         $('#btnSaveTargetBulanan').prop('disabled', false).html('<i class="fa fa-save mr-1"></i>Simpan Target');
+        $('#btnDeleteTargetBulanan').prop('disabled', false).html('<i class="fa fa-trash mr-1"></i>Hapus Target');
     });
 
 })();

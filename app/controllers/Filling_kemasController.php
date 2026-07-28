@@ -14,7 +14,7 @@ class Filling_kemasController extends SecureController{
 			$action      = strtolower($url_segment[1] ?? '');
 			$ajax_only   = [
 					'save_mesin_off_harian', 'delete_mesin_off_harian',
-					'save_target_produk', 'save_target_capaian', 'save_target_bulanan_input',
+					'save_target_produk', 'save_target_capaian', 'save_target_bulanan_input', 'delete_target_bulanan_input',
 					'save_monitoring_batching', 'save_monitoring_br', 'save_monitoring_tipping',
 					'save_monitoring_rm_tipping', 'save_monitoring_rm_timbang', 'save_monitoring_spare',
 					'update_monitoring_entry', 'delete_monitoring_entry',
@@ -1650,9 +1650,9 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 
     try {
         $db_bt = $this->GetModelDB2();
-        $warehouse_table = 'production_data';
+        $warehouse_table = 'warehouse_data';
         $warehouse_batch_column = 'batch_number';
-        $warehouse_sub_department_filter = "AND sub_department = 'staging'";
+        $warehouse_sub_department_filter = "AND sub_department = 'warehouse'";
 
         $detect_warehouse_column = function($db, $table, array $columns) {
             foreach ($columns as $col) {
@@ -2187,29 +2187,51 @@ function pencapaian($fieldname = null, $fieldvalue = null){
             ) latest ON op.TagName = latest.TagName AND op.Timestamp = latest.max_ts
         ");
         foreach (($opc_rows ?: []) as $row) {
-            $tag       = $row['TagName'];
+            $tagName   = trim((string)($row['TagName'] ?? ''));
             $value     = $row['Value'];
-            $parts     = explode('_', $tag, 2);
-            $ln        = strtoupper($parts[0] ?? '');
-            $suffix    = $parts[1] ?? '';
+            $tagUpper  = strtoupper($tagName);
             $clean_val = trim(preg_replace('/[^\x20-\x7E]/', '', (string)$value));
 
+            $ln        = '';
+            $suffix    = '';
+            if (preg_match('/^([A-Z0-9]+)_/', $tagUpper, $matches)) {
+                $ln     = $matches[1];
+                $suffix = substr($tagUpper, strlen($matches[1]) + 1);
+            } else {
+                $suffix = $tagUpper;
+            }
+
+            if ($ln === '' && ($tagUpper === 'TOYO.NUMBER_OF_FILL' || $tagUpper === 'C_TOYO.NUMBER_OF_FILL')) {
+                $ln = 'C';
+                $suffix = 'TOYO.NUMBER_OF_FILL';
+            }
+            if ($ln === '' && ($tagUpper === 'TOYO.PRODUCT_NUMBER' || $tagUpper === 'C_TOYO.PRODUCT_NUMBER')) {
+                $ln = 'C';
+                $suffix = 'TOYO.PRODUCT_NUMBER';
+            }
+
             if ($ln === 'C') {
-                if ($tag === 'C_TOYO.PRODUCT_NUMBER') {
+                if ($tagUpper === 'C_TOYO.PRODUCT_NUMBER' || $tagUpper === 'TOYO.PRODUCT_NUMBER') {
                     // "EPJB FFJ49C9J NU82" → produk = word[0], batch_running = word[1]
                     $words = preg_split('/\s+/', $clean_val);
                     $opc_per_line['C']['produk']        = $words[0] ?? '';
                     $opc_per_line['C']['batch_running'] = $words[1] ?? '';
                 }
-                if ($tag === 'C_TOYO.NUMBER_OF_FILL') $opc_per_line['C']['counter_sachet'] = $value;
+                if ($tagUpper === 'C_TOYO.NUMBER_OF_FILL' || $tagUpper === 'TOYO.NUMBER_OF_FILL') {
+                    $opc_per_line['C']['counter_sachet'] = $value;
+                }
             } else {
-                if ($suffix === 'RVS.PD_ShiftLeader')      $opc_per_line[$ln]['produk']         = $clean_val;
-                if ($suffix === 'RVS.PD_ProductionNumber') {
+                if ($suffix === 'RVS.PD_SHIFTLEADER') {
+                    $opc_per_line[$ln]['produk'] = $clean_val;
+                }
+                if ($suffix === 'RVS.PD_PRODUCTIONNUMBER') {
                     // "JF942D JUN28" → first word, max 5 chars
                     $word = explode(' ', $clean_val)[0];
                     $opc_per_line[$ln]['batch_running'] = substr($word, 0, 5);
                 }
-                if ($suffix === 'RVS.PD_GoodBags')         $opc_per_line[$ln]['counter_sachet'] = $value;
+                if ($suffix === 'RVS.PD_GOODBAGS') {
+                    $opc_per_line[$ln]['counter_sachet'] = $value;
+                }
             }
         }
     } catch (Exception $e) {}
@@ -2240,26 +2262,49 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 				) latest ON op.TagName = latest.TagName AND op.Timestamp = latest.max_ts
 			");
 			foreach (($opc_rows ?: []) as $row) {
-				$tag       = $row['TagName'];
+				$tagName   = trim((string)($row['TagName'] ?? ''));
 				$value     = $row['Value'];
-				$parts     = explode('_', $tag, 2);
-				$ln        = strtoupper($parts[0] ?? '');
-				$suffix    = $parts[1] ?? '';
+				$tagUpper  = strtoupper($tagName);
 				$clean_val = trim(preg_replace('/[^\x20-\x7E]/', '', (string)$value));
+
+				$ln        = '';
+				$suffix    = '';
+				if (preg_match('/^([A-Z0-9]+)_/', $tagUpper, $matches)) {
+					$ln     = $matches[1];
+					$suffix = substr($tagUpper, strlen($matches[1]) + 1);
+				} else {
+					$suffix = $tagUpper;
+				}
+
+				if ($ln === '' && ($tagUpper === 'TOYO.NUMBER_OF_FILL' || $tagUpper === 'C_TOYO.NUMBER_OF_FILL')) {
+					$ln = 'C';
+					$suffix = 'TOYO.NUMBER_OF_FILL';
+				}
+				if ($ln === '' && ($tagUpper === 'TOYO.PRODUCT_NUMBER' || $tagUpper === 'C_TOYO.PRODUCT_NUMBER')) {
+					$ln = 'C';
+					$suffix = 'TOYO.PRODUCT_NUMBER';
+				}
+
 				if ($ln === 'C') {
-					if ($tag === 'C_TOYO.PRODUCT_NUMBER') {
+					if ($tagUpper === 'C_TOYO.PRODUCT_NUMBER' || $tagUpper === 'TOYO.PRODUCT_NUMBER') {
 						$words = preg_split('/\s+/', $clean_val);
 						$opc_per_line['C']['produk']        = $words[0] ?? '';
 						$opc_per_line['C']['batch_running'] = $words[1] ?? '';
 					}
-					if ($tag === 'C_TOYO.NUMBER_OF_FILL') $opc_per_line['C']['counter_sachet'] = $value;
+					if ($tagUpper === 'C_TOYO.NUMBER_OF_FILL' || $tagUpper === 'TOYO.NUMBER_OF_FILL') {
+						$opc_per_line['C']['counter_sachet'] = $value;
+					}
 				} else {
-					if ($suffix === 'RVS.PD_ShiftLeader')      $opc_per_line[$ln]['produk']         = $clean_val;
-					if ($suffix === 'RVS.PD_ProductionNumber') {
+					if ($suffix === 'RVS.PD_SHIFTLEADER') {
+						$opc_per_line[$ln]['produk'] = $clean_val;
+					}
+					if ($suffix === 'RVS.PD_PRODUCTIONNUMBER') {
 						$word = explode(' ', $clean_val)[0];
 						$opc_per_line[$ln]['batch_running'] = substr($word, 0, 5);
 					}
-					if ($suffix === 'RVS.PD_GoodBags')         $opc_per_line[$ln]['counter_sachet'] = $value;
+					if ($suffix === 'RVS.PD_GOODBAGS') {
+						$opc_per_line[$ln]['counter_sachet'] = $value;
+					}
 				}
 			}
 		} catch (Exception $e) {
@@ -2354,10 +2399,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 		try {
 			$db_bt_val = $this->GetModelDB2();
 			$batch_column = 'batch_number';
-			$batch_column = ($db_bt_val->rawQuery("SHOW COLUMNS FROM production_data LIKE ?", ['batch_number']) ?: []) ? 'batch_number' : 'batch';
+			$batch_column = ($db_bt_val->rawQuery("SHOW COLUMNS FROM warehouse_data LIKE ?", ['batch_number']) ?: []) ? 'batch_number' : 'batch';
 			$batch_field = "`{$batch_column}`";
 			$ic_row = $db_bt_val->rawQuery(
-				"SELECT item_code FROM production_data WHERE {$batch_field} = ? AND sub_department = 'staging' LIMIT 1",
+				"SELECT item_code FROM warehouse_data WHERE {$batch_field} = ? AND sub_department = 'warehouse' LIMIT 1",
 				[$batch_kode]
 			);
 			if(!empty($ic_row)){
@@ -2401,10 +2446,10 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 			} catch(Exception $e2){}
 
 			$ex_params = array_keys($running_set);
-			$sub_department_filter = "AND sub_department = 'staging'";
+			$sub_department_filter = "AND sub_department = 'warehouse'";
 			$fetch_db2 = function(string $filter) use($db_bt, $ex_params, $batch_field, $sub_department_filter) {
 				$ex  = $ex_params ? "AND {$batch_field} NOT IN(" . implode(',', array_fill(0, count($ex_params), '?')) . ")" : '';
-				$sql = "SELECT {$batch_field} AS batch_number FROM production_data
+				$sql = "SELECT {$batch_field} AS batch_number FROM warehouse_data
 				        WHERE  product_type = 'kemas' {$sub_department_filter}
 				        AND    {$filter} {$ex}
 				        ORDER  BY {$batch_field} ASC";
@@ -3484,24 +3529,55 @@ function pencapaian($fieldname = null, $fieldvalue = null){
 		}
 		$tahun = substr($bulan, 0, 4);
 		$db = $this->GetModel();
-		$existing = $db->rawQueryOne("SELECT id FROM target_bulanan WHERE bulan_dimasukkan = ?", [$bulan]);
-		if($existing){
-			$db->where('id', $existing['id']);
-			$db->update('target_bulanan', ['target_per_bulan' => (float)$target, 'tahun_dimasukkan' => $tahun]);
-		} else {
-			$db->insert('target_bulanan', [
-				'bulan_dimasukkan' => $bulan,
-				'tahun_dimasukkan' => $tahun,
-				'target_per_bulan' => (float)$target,
-			]);
-		}
-		if($db->getLastError()){
-			render_error('Database error: ' . $db->getLastError()); return;
+		try {
+			$existing = $db->rawQueryOne("SELECT id FROM target_bulanan WHERE bulan_dimasukkan = ?", [$bulan]);
+			// Upsert atomik (INSERT ... ON DUPLICATE KEY UPDATE) supaya tidak race
+			// dengan request lain yang menyimpan bulan yang sama di waktu bersamaan
+			// (SELECT-lalu-INSERT terpisah bisa memicu duplicate key error).
+			$db->rawQuery(
+				"INSERT INTO target_bulanan (bulan_dimasukkan, tahun_dimasukkan, target_per_bulan)
+				 VALUES (?, ?, ?)
+				 ON DUPLICATE KEY UPDATE tahun_dimasukkan = VALUES(tahun_dimasukkan), target_per_bulan = VALUES(target_per_bulan)",
+				[$bulan, $tahun, (float)$target]
+			);
+		} catch(Exception $e){
+			render_json(['status' => 'error', 'message' => 'Gagal menyimpan target bulanan. Silakan coba lagi.']);
+			return;
 		}
 		$this->tablename = 'target_bulanan';
 		$this->rec_id = $bulan;
 		$this->modeldata = ['bulan_dimasukkan' => $bulan, 'tahun_dimasukkan' => $tahun, 'target_per_bulan' => (float)$target];
 		$this->write_to_log($existing ? 'edit' : 'add', 'true');
 		render_json(['status' => 'ok', 'bulan' => $bulan, 'target' => (float)$target]);
+	}
+
+	/**
+	 * AJAX: hapus target bulanan
+	 * POST: { bulan (YYYY-MM), csrf_token }
+	 */
+	function delete_target_bulanan_input($fieldname = null, $fieldvalue = null){
+		if(!is_ajax()){ http_response_code(403); exit; }
+		if(!ACL::is_allowed("filling_kemas/manage_target")){ render_error('Akses ditolak', 403); return; }
+		$bulan = trim($_POST['bulan'] ?? '');
+		if(!$bulan || !preg_match('/^\d{4}-\d{2}$/', $bulan)){
+			render_error('Format bulan tidak valid'); return;
+		}
+		$db = $this->GetModel();
+		$existing = $db->rawQueryOne("SELECT id FROM target_bulanan WHERE bulan_dimasukkan = ?", [$bulan]);
+		if(!$existing){
+			render_json(['status' => 'error', 'message' => 'Tidak ada target untuk bulan tersebut.']);
+			return;
+		}
+		try {
+			$db->where('bulan_dimasukkan', $bulan);
+			$db->delete('target_bulanan');
+		} catch(Exception $e){
+			render_json(['status' => 'error', 'message' => 'Gagal menghapus target bulanan. Silakan coba lagi.']);
+			return;
+		}
+		$this->tablename = 'target_bulanan';
+		$this->rec_id = $bulan;
+		$this->write_to_log('delete', 'true');
+		render_json(['status' => 'ok', 'bulan' => $bulan]);
 	}
 }

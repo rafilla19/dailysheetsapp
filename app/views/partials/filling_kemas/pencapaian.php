@@ -49,13 +49,17 @@ function getProgressColor($pct){
     return "bg-danger";
 }
 
-// Kapasitas sachet/jam per line = speed(rpm/cyc per menit) x 60 x jumlah line sachet x efisiensi.
-// RVS (line A,B,D,E,F,G,H,J,K,L,M,N,P,R,S,T): 80rpm x 6 line sachet x efisiensi 0,75 = 21.600/jam.
-// Line C: RVS 80rpm tapi 10 line sachet -> 36.000/jam. MF1/MF2: mesin cyc, 12 line sachet, tanpa faktor efisiensi.
+// Kapasitas sachet/jam per line mengikuti rumus:
+// Estimasi End = (Target Counter - Counter terkini) / (speed mesin x line sachet x efisiensi x 60 menit)
+// RVS (line A,B,D,E,F,G,H,J,K,L,M,N,P,R,S,T): 80 rpm x 6 line x efisiensi 0,75 = 21.600/jam
+// Line C: 80 rpm x 10 line x efisiensi 0,75 = 36.000/jam
+// Line V/W: MF1/MF2 dengan 12 line dan tanpa efisiensi tambahan
 function getLineCapacityPerHour($ln){
     $ln = strtoupper(trim((string)$ln));
-    $mf_speed = ['MF1' => 40, 'MF2' => 36];
-    if(isset($mf_speed[$ln])){
+    if($ln === 'V') return 40 * 60 * 12;
+    if($ln === 'W') return 36 * 60 * 12;
+    if(in_array($ln, ['MF1', 'MF2'], true)){
+        $mf_speed = ['MF1' => 40, 'MF2' => 36];
         return $mf_speed[$ln] * 60 * 12;
     }
     $sachet_lines = ($ln === 'C') ? 10 : 6;

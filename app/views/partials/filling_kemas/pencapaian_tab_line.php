@@ -116,13 +116,13 @@
 
                                     <td class="align-middle">
                                         <?php if($stp): ?>
-                                            <span class="text-muted">—</span>
+                                            <span class="text-muted estimate-pill">—</span>
                                         <?php elseif($nb['sisa_jam'] === 0): ?>
-                                            <span class="next-batch-pill done"><i class="fa fa-check mr-1"></i>Selesai</span>
+                                            <span class="next-batch-pill estimate-pill done"><i class="fa fa-check mr-1"></i>Selesai</span>
                                         <?php elseif($nb['jam_str'] === '—'): ?>
-                                            <span class="next-batch-pill na">—</span>
+                                            <span class="next-batch-pill estimate-pill na">—</span>
                                         <?php else: ?>
-                                            <span class="next-batch-pill">
+                                            <span class="next-batch-pill estimate-pill">
                                                 <i class="fa fa-clock-o"></i><?=$nb['jam_str']?>
                                             </span>
                                         <?php endif; ?>
@@ -130,11 +130,11 @@
 
                                     <td class="align-middle">
                                         <?php if($stp || !isset($nb['sisa_label'])): ?>
-                                            <span class="text-muted">—</span>
+                                            <span class="text-muted estimate-sisa">—</span>
                                         <?php elseif($nb['sisa_jam'] === 0): ?>
-                                            <span class="text-success font-weight-bold">0m</span>
+                                            <span class="text-success font-weight-bold estimate-sisa">0m</span>
                                         <?php else: ?>
-                                            <small class="text-muted font-weight-bold"><?=$nb['sisa_label']?></small>
+                                            <small class="text-muted font-weight-bold estimate-sisa"><?=$nb['sisa_label']?></small>
                                         <?php endif; ?>
                                     </td>
 
@@ -559,6 +559,43 @@ $('#nbDelBtn').on('click', function(){
    di controller, cache ~<?= BATCH_REPORTER_DISCHARGE_CACHE_TTL ?>s).
    Polling ini hanya untuk Counter Sachet / Pencapaian yang real-time dari OPC.
 ═══════════════════════════════════════════════════════════════ */
+function getLineCapacityPerHourJs(ln) {
+    var line = String(ln || '').toUpperCase();
+    if (line === 'V') return 40 * 60 * 12;
+    if (line === 'W') return 36 * 60 * 12;
+    var sachetLines = (line === 'C') ? 10 : 6;
+    return 80 * 60 * sachetLines * 0.75;
+}
+
+function renderEstimateCell($row, counter, target) {
+    var $estimateCell = $row.find('.estimate-pill');
+    var $sisaCell = $row.find('.estimate-sisa');
+
+    if (!target || target <= 0 || counter >= target) {
+        $estimateCell.removeClass('na done').addClass('done').html('<i class="fa fa-check mr-1"></i>Selesai');
+        $sisaCell.removeClass('text-success text-muted').addClass('text-success font-weight-bold').text('0m');
+        return;
+    }
+
+    var sisaSachet = target - counter;
+    var capacityPerHour = getLineCapacityPerHourJs($row.data('line'));
+    var sisaJam = sisaSachet / capacityPerHour;
+    var sisaDetik = Math.round(sisaJam * 3600);
+    var now = new Date();
+    var endTime = new Date(now.getTime() + sisaDetik * 1000);
+    var jamStr = endTime.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
+    var tglStr = endTime.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+
+    $estimateCell.removeClass('na done').html('<i class="fa fa-clock-o"></i>' + jamStr);
+    var h = Math.floor(sisaJam);
+    var m = Math.round((sisaJam - h) * 60);
+    var label = (h > 0 ? h + 'j ' : '') + m + 'm';
+    $sisaCell.removeClass('text-success text-muted').addClass('text-muted font-weight-bold').text(label);
+    $row.data('nb-jam', jamStr);
+    $row.data('nb-tgl', tglStr);
+    $row.data('nb-sisa', label);
+}
+
 function opcPollUpdate() {
     $.ajax({
         url     : '<?php print_link("filling_kemas/pencapaian_opc_json") ?>',
@@ -593,6 +630,8 @@ function opcPollUpdate() {
                             );
                         }
                     }
+
+                    renderEstimateCell($row, counter, target);
                 }
             });
         }
